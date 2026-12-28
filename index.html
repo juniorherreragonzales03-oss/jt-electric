@@ -73,7 +73,426 @@ function downloadPDF(i){try{let f=invoiceFile(i),url=URL.createObjectURL(f),a=do
 async function sharePDF(i){try{let f=invoiceFile(i);if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Factura JT Electric'});return}toast('Compartir archivos no disponible. Usa Descargar PDF.')}catch(e){if(e.name!=='AbortError')toast('No se pudo compartir. Usa Descargar PDF.')}}
 
 function shareInvoice(i,mode){let x=db.invoices[i],t=invoiceText(x);if(mode==='wa'){let p=phone(x.client.phone);if(!p)return toast('Falta teléfono');window.open('https://wa.me/'+p+'?text='+encodeURIComponent(t),'_blank')}else{if(!x.client.email)return toast('Falta correo');location.href='mailto:'+encodeURIComponent(x.client.email)+'?subject='+encodeURIComponent('Factura '+(x.number||'borrador'))+'&body='+encodeURIComponent(t)}}
-function printInvoice(i){let x=db.invoices[i],w=window.open('','_blank');if(!w)return toast('Permite ventanas emergentes para imprimir');w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Factura</title><style>body{font:16px Arial;color:#111;margin:35px}h1{border-bottom:4px solid #e8ad22;padding-bottom:12px}p{line-height:1.6}table{width:100%;border-collapse:collapse}td,th{padding:12px;border-bottom:1px solid #aaa;text-align:left}@media print{button{display:none}}</style></head><body><h1>${x.number?'Factura '+esc(x.number):'BORRADOR — Factura'}</h1><p><b>${esc(x.issuer.name||'JT Electric')}</b><br>${esc(x.issuer.nif)}<br>${esc(x.issuer.address)}</p><p>Fecha: ${esc(x.date)}<br><b>Cliente:</b> ${esc(x.client.name)}<br>${esc(x.client.nif)}<br>${esc(x.client.address)}</p><p><b>${esc(x.title)}</b></p><table><tr><th>Concepto</th><th>Importe</th></tr><tr><td>Mano de obra</td><td>${money(x.labor)}</td></tr><tr><td>Materiales</td><td>${money(x.material)}</td></tr><tr><td>Desplazamiento</td><td>${money(x.travel)}</td></tr><tr><td>Base imponible</td><td>${money(x.base)}</td></tr><tr><td>IVA ${x.vat}%</td><td>${money(x.tax)}</td></tr><tr><th>Total</th><th>${money(x.total)}</th></tr></table><p>${esc(x.issuer.email)} · ${esc(x.issuer.phone)}</p><button onclick="window.print()">Imprimir / Guardar PDF</button></body></html>`);w.document.close()}
+function printInvoice(i) {
+  const x = db.invoices[i];
+  const w = window.open('', '_blank');
+
+  if (!w) {
+    return toast('Permite las ventanas emergentes para imprimir');
+  }
+
+  const euro = n => money(Number(n) || 0);
+  const issuer = x.issuer || {};
+  const client = x.client || {};
+
+  const logo = `
+    <div class="logo">
+      <span>JT</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M13.5 1 4 13h6l-1 10 11-14h-7z"
+          fill="#172338"/>
+      </svg>
+    </div>`;
+
+  w.document.write(`<!DOCTYPE html>
+  <html lang="es">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Factura JT Electric</title>
+
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 30px 15px;
+        background: #edf1f6;
+        color: #172338;
+        font-family: Arial, Helvetica, sans-serif;
+      }
+
+      .sheet {
+        max-width: 850px;
+        margin: auto;
+        padding: 45px;
+        background: #fff;
+        border-radius: 12px;
+        box-shadow: 0 8px 35px #17233818;
+      }
+
+      .header {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        padding: 24px;
+        background: #172338;
+        color: white;
+        border-radius: 10px;
+      }
+
+      .logo {
+        width: 68px;
+        height: 68px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+        background: #f5b82e;
+        border-radius: 13px;
+        color: #172338;
+        font-size: 27px;
+        font-weight: 900;
+      }
+
+      .logo svg {
+        position: absolute;
+        width: 23px;
+        right: 5px;
+        bottom: 5px;
+      }
+
+      .brand {
+        font-size: 25px;
+        font-weight: 900;
+        letter-spacing: 1.5px;
+      }
+
+      .subtitle {
+        margin-top: 7px;
+        color: #d5deea;
+        font-size: 11px;
+        letter-spacing: 1px;
+      }
+
+      .top {
+        display: flex;
+        justify-content: space-between;
+        gap: 20px;
+        margin: 38px 0 30px;
+      }
+
+      h1 {
+        margin: 0 0 9px;
+        font-size: 31px;
+      }
+
+      .small {
+        color: #718096;
+        font-size: 11px;
+        font-weight: bold;
+        letter-spacing: 1px;
+      }
+
+      .number {
+        margin-top: 7px;
+        font-size: 17px;
+        font-weight: bold;
+      }
+
+      .date {
+        margin-top: 15px;
+      }
+
+      .parties {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+      }
+
+      .party {
+        padding: 20px;
+        background: #f4f6f9;
+        border: 1px solid #e4e9f0;
+        border-radius: 9px;
+        line-height: 1.6;
+        overflow-wrap: anywhere;
+      }
+
+      .party h3 {
+        margin: 0 0 13px;
+        color: #718096;
+        font-size: 11px;
+        letter-spacing: 1px;
+      }
+
+      .party strong {
+        font-size: 16px;
+      }
+
+      .party p {
+        margin: 8px 0 0;
+        font-size: 12px;
+      }
+
+      .description {
+        margin: 32px 0 22px;
+        padding: 20px;
+        border-left: 4px solid #f5b82e;
+        background: #fafbfc;
+      }
+
+      .description h3 {
+        margin: 0 0 10px;
+        font-size: 11px;
+        color: #718096;
+        letter-spacing: 1px;
+      }
+
+      .description p {
+        margin: 0;
+        line-height: 1.6;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 15px;
+      }
+
+      th {
+        padding: 15px;
+        background: #172338;
+        color: white;
+        text-align: left;
+        font-size: 11px;
+        letter-spacing: .5px;
+      }
+
+      th:last-child,
+      td:last-child {
+        text-align: right;
+      }
+
+      td {
+        padding: 16px 15px;
+        border-bottom: 1px solid #e6eaf0;
+        font-size: 13px;
+      }
+
+      .totals {
+        width: 340px;
+        max-width: 100%;
+        margin: 25px 0 0 auto;
+      }
+
+      .total-line {
+        display: flex;
+        justify-content: space-between;
+        padding: 10px 5px;
+        font-size: 13px;
+      }
+
+      .grand {
+        margin-top: 10px;
+        padding: 19px !important;
+        background: #f5b82e;
+        border-radius: 8px;
+        font-size: 18px;
+        font-weight: 900;
+      }
+
+      .footer {
+        margin-top: 55px;
+        padding-top: 20px;
+        border-top: 1px solid #e1e6ed;
+        color: #718096;
+        font-size: 11px;
+        line-height: 1.7;
+      }
+
+      .actions {
+        max-width: 850px;
+        margin: 20px auto;
+        text-align: right;
+      }
+
+      .actions button {
+        padding: 14px 22px;
+        border: 0;
+        border-radius: 8px;
+        background: #172338;
+        color: white;
+        font-weight: bold;
+        cursor: pointer;
+      }
+
+      @media(max-width:600px) {
+        .sheet {
+          padding: 22px 16px;
+        }
+
+        .parties {
+          grid-template-columns: 1fr;
+        }
+
+        .brand {
+          font-size: 20px;
+        }
+
+        h1 {
+          font-size: 25px;
+        }
+      }
+
+      @media print {
+        body {
+          padding: 0;
+          background: white;
+        }
+
+        .sheet {
+          max-width: none;
+          margin: 0;
+          padding: 30px;
+          border-radius: 0;
+          box-shadow: none;
+        }
+
+        .actions {
+          display: none;
+        }
+
+        @page {
+          size: A4;
+          margin: 10mm;
+        }
+
+        .header,
+        th,
+        .grand {
+          print-color-adjust: exact;
+          -webkit-print-color-adjust: exact;
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <main class="sheet">
+
+      <header class="header">
+        ${logo}
+        <div>
+          <div class="brand">JT ELECTRIC</div>
+          <div class="subtitle">
+            INSTALACIONES · REPARACIONES · MANTENIMIENTO
+          </div>
+        </div>
+      </header>
+
+      <section class="top">
+        <div>
+          <h1>${x.number ? 'FACTURA' : 'BORRADOR'}</h1>
+          <div class="small">DOCUMENTO DE FACTURACIÓN</div>
+        </div>
+
+        <div>
+          <div class="small">NÚMERO DE FACTURA</div>
+          <div class="number">${esc(x.number || 'Pendiente de numerar')}</div>
+
+          <div class="small date">FECHA DE EMISIÓN</div>
+          <div class="number">${esc(x.date || '')}</div>
+        </div>
+      </section>
+
+      <section class="parties">
+
+        <div class="party">
+          <h3>DATOS DEL EMISOR</h3>
+          <strong>${esc(issuer.name || 'JT Electric')}</strong>
+          <p>
+            NIF: ${esc(issuer.nif || '—')}<br>
+            ${esc(issuer.address || 'Domicilio fiscal no indicado')}<br>
+            ${esc(issuer.email || '')}<br>
+            ${esc(issuer.phone || '')}
+          </p>
+        </div>
+
+        <div class="party">
+          <h3>DATOS DEL CLIENTE</h3>
+          <strong>${esc(client.name || 'Cliente')}</strong>
+          <p>
+            NIF: ${esc(client.nif || '—')}<br>
+            ${esc(client.address || 'Dirección no indicada')}<br>
+            ${esc(client.email || '')}<br>
+            ${esc(client.phone || '')}
+          </p>
+        </div>
+
+      </section>
+
+      <section class="description">
+        <h3>DESCRIPCIÓN DEL SERVICIO</h3>
+        <p>${esc(x.title || 'Servicios de instalación o reparación eléctrica')}</p>
+      </section>
+
+      <div class="small">DETALLE ECONÓMICO</div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>CONCEPTO</th>
+            <th>IMPORTE</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          <tr>
+            <td>Mano de obra</td>
+            <td>${euro(x.labor)}</td>
+          </tr>
+          <tr>
+            <td>Materiales</td>
+            <td>${euro(x.material)}</td>
+          </tr>
+          <tr>
+            <td>Desplazamiento</td>
+            <td>${euro(x.travel)}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <section class="totals">
+        <div class="total-line">
+          <span>Base imponible</span>
+          <strong>${euro(x.base)}</strong>
+        </div>
+
+        <div class="total-line">
+          <span>IVA (${Number(x.vat) || 0}%)</span>
+          <strong>${euro(x.tax)}</strong>
+        </div>
+
+        <div class="total-line grand">
+          <span>TOTAL A PAGAR</span>
+          <span>${euro(x.total)}</span>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <strong>JT ELECTRIC</strong><br>
+        ${esc(issuer.email || '')}
+        ${issuer.phone ? ' · ' + esc(issuer.phone) : ''}<br>
+        Gracias por confiar en nuestros servicios.
+      </footer>
+
+    </main>
+
+    <div class="actions">
+      <button onclick="window.print()">
+        IMPRIMIR / GUARDAR COMO PDF
+      </button>
+    </div>
+
+  </body>
+  </html>`);
+
+  w.document.close();
+}
 $('addTask').onclick=()=>{if(!v('tTitle'))return toast('Escribe el recordatorio');db.tasks.push({title:v('tTitle'),date:v('tDate'),time:v('tTime'),notes:v('tNotes'),done:false});save('tasks');clear(['tTitle','tDate','tTime','tNotes']);render()};function doneTask(i){db.tasks[i].done=!db.tasks[i].done;save('tasks');render()}
 $('addExpense').onclick=()=>{if(!v('eDesc')||!v('eAmount')||!$('eAmount').checkValidity())return toast('Completa concepto e importe');db.expenses.push({type:v('eType'),desc:v('eDesc'),amount:num('eAmount')});save('expenses');clear(['eDesc','eAmount']);render()};$('addMaterial').onclick=()=>{if(!v('mName')||!$('mPrice').checkValidity())return toast('Revisa material y precio');db.materials.push({name:v('mName'),price:num('mPrice'),store:v('mStore')});save('materials');clear(['mName','mPrice','mStore']);render()};
 const sf={sName:'name',sNif:'nif',sAddress:'address',sEmail:'email',sPhone:'phone'};Object.entries(sf).forEach(([id,k])=>$(id).value=settings[k]||'');$('saveSettings').onclick=()=>{Object.entries(sf).forEach(([id,k])=>settings[k]=v(id));localStorage.setItem('jt_settings',JSON.stringify(settings));toast('Datos guardados')};
