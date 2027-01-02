@@ -1,5 +1,4 @@
-
-const CACHE = 'jt-electric-v3';
+const CACHE = 'jt-electric-v4';
 
 const FILES = [
   './',
@@ -21,7 +20,10 @@ self.addEventListener('activate', event => {
       .then(keys =>
         Promise.all(
           keys
-            .filter(key => key.startsWith('jt-electric-') && key !== CACHE)
+            .filter(key =>
+              key.startsWith('jt-electric-') &&
+              key !== CACHE
+            )
             .map(key => caches.delete(key))
         )
       )
@@ -33,17 +35,48 @@ self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
 
-  if (request.method !== 'GET' || url.origin !== self.location.origin) {
+  if (
+    request.method !== 'GET' ||
+    url.origin !== self.location.origin
+  ) {
+    return;
+  }
+
+  const isAppFile =
+    request.mode === 'navigate' ||
+    url.pathname.endsWith('.html') ||
+    url.pathname.endsWith('.webmanifest');
+
+  if (isAppFile) {
+    event.respondWith(
+      fetch(request)
+        .then(response => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE)
+              .then(cache => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(async () => {
+          const cached = await caches.match(request) ||
+                         await caches.match('./index.html') ||
+                         await caches.match('./');
+
+          if (cached) return cached;
+
+          return new Response(
+            'No hay conexión disponible.',
+            { status: 503 }
+          );
+        })
+    );
     return;
   }
 
   event.respondWith(
-    caches.open(CACHE).then(async cache => {
-      const cached = await cache.match(request);
-
-      if (cached) return cached;
-
-      return fetch(request);
+    caches.match(request).then(cached => {
+      return cached || fetch(request);
     })
   );
 });
